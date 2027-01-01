@@ -31,18 +31,21 @@ Set `BOAR_BASE_URL` to point the MCP server at a real Data Boar instance (local 
 
 ```bash
 # Local (default port 8088)
-BOAR_BASE_URL=http://127.0.0.1:8088 python server.py
+BOAR_ALLOWED_SESSIONS=<session_id> BOAR_BASE_URL=http://127.0.0.1:8088 python server.py
 
 # Demo instance (public, synthetic data only, intentionally unauthenticated)
-BOAR_BASE_URL=https://apresentacao.dashboard.net.br python server.py
+BOAR_ALLOWED_SESSIONS='*' BOAR_BASE_URL=https://apresentacao.dashboard.net.br python server.py
 ```
 
 When `BOAR_BASE_URL` is set, the server calls the live API for:
-- `GET /status` → scan status (`get_scan_status` tool)
-- `GET /findings` or `GET /findings/{session_id}` → findings (resource template `boar://findings/{session_id}`)
+- `GET /status` → scan status (`get_scan_status`)
+- `GET /findings` or `GET /findings/{session_id}` → findings (`get_findings_summary`, `boar://findings/{session_id}`)
 
 If the instance requires an API key, set `BOAR_API_KEY` (sent as `X-API-Key`, over HTTPS or loopback only).
 Findings come back as counts plus up to 50 items, without `path` or `file_name`. API failures surface as errors.
+
+`BOAR_ALLOWED_SESSIONS` lists the sessions the server may read, separated by commas. Unset means
+every remote read is denied; `*` allows all. Run `./scripts/check-all.sh` for the local gate.
 
 Without `BOAR_BASE_URL`, synthetic lab data is returned (default, safe for CI).
 

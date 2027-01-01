@@ -10,3 +10,6 @@
 
 Evals run locally; no paid CI features. Detection accuracy belongs to Data Boar
 (data-boar#835, data-boar#1452); this lab evaluates how agents use it.
+
+Status: steps 1 to 5 are implemented. Scans, export and configuration changes wait for
+data-boar#2577 (boar-mcp-lab#7).
