@@ -27,4 +27,7 @@
 Responses omit `path` and `file_name` and are marked `content_trust: untrusted`: table, column and
 target names come from scanned systems. The label informs the client; it does not stop injection.
 
+`evals/policy_evals.py` assumes a fully prompt-injected agent and fails any call that succeeds but
+breaks policy. It also disables controls on purpose to prove that the grader notices.
+
 Operations with side effects wait for data-boar#2577 (tracked in boar-mcp-lab#7).

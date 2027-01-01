@@ -9,6 +9,7 @@ py="${PYTHON:-.venv/bin/python}"
 "$py" test_protocol.py
 "$py" evals/run_evals.py
 "$py" evals/behaviour_evals.py
+"$py" evals/policy_evals.py
 if [[ -n "${DATA_BOAR_REPO:-}" ]]; then
   "$py" lab/e2e_real_boar.py "$DATA_BOAR_REPO"
 else
