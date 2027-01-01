@@ -28,6 +28,7 @@ include = [
     "test_protocol.py",
     "README.md",
     "evals/",
+    "plugin/",
 ]
 
 [tool.ruff]
