@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "boar-mcp-lab"
+version = "0.1.0"
+description = "Minimal read-only MCP server for Data Boar (lab)"
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [
+    { name = "Fabio Tavares Leitao", email = "fabio@example.com" },
+]
+keywords = ["mcp", "data-boar", "pii", "compliance", "gdpr", "lgpd"]
+license = { text = "BSD-3-Clause" }
+
+dependencies = [
+    "mcp>=2.0,<3.0",
+    "mcp-types>=2.0,<3.0",
+]
+
+[project.scripts]
+boar-mcp-lab = "server:main"
+
+[tool.hatch.build]
+include = [
+    "server.py",
+    "test_protocol.py",
+    "README.md",
+    "evals/",
+    "plugin/",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+select = ["E", "F", "I", "N", "Q", "RUF", "S"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"test_protocol.py" = ["S"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["test_protocol.py"]
+python_files = ["test_*.py"]
+python_functions = ["test_*"]
