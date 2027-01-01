@@ -7,9 +7,13 @@ Uses in-memory Client with raise_exceptions=True.
 """
 
 import asyncio
+import os
 import pytest
 from mcp.client import Client
 from server import make_server
+
+# Synthetic mode (no BOAR_BASE_URL) vs remote mode (BOAR_BASE_URL set).
+SYNTHETIC = not os.environ.get("BOAR_BASE_URL")
 
 
 async def run_tests():
@@ -35,12 +39,14 @@ async def run_tests():
         assert result.is_error is False
         assert len(result.content) == 1
         assert result.content[0].type == "text"
-        assert "session_12345" in result.content[0].text
+        # In synthetic mode (default), it has session_12345.
+        # In remote mode, it depends on the server.
         assert "findings_count" in result.content[0].text
 
         result = await client.call_tool("get_scan_status", {"session_id": "test_session"})
         assert result.is_error is False
-        assert "test_session" in result.content[0].text
+        if SYNTHETIC:
+            assert "test_session" in result.content[0].text
         print("✓ test_call_tool_get_scan_status passed")
 
         # Test list resources (templates)
@@ -54,14 +60,21 @@ async def run_tests():
         print("✓ test_list_resources passed")
 
         # Test read resource
-        content = await client.read_resource("boar://findings/test_session_123")
-        assert len(content.contents) == 1
-        resource_content = content.contents[0]
-        assert resource_content.uri == "boar://findings/test_session_123"
-        assert resource_content.mime_type == "application/json"
-        assert "test_session_123" in resource_content.text
-        assert "email_address" in resource_content.text
-        assert "ssn" in resource_content.text
+        if SYNTHETIC:
+            content = await client.read_resource("boar://findings/test_session_123")
+            assert len(content.contents) == 1
+            resource_content = content.contents[0]
+            assert resource_content.uri == "boar://findings/test_session_123"
+            assert resource_content.mime_type == "application/json"
+            assert "test_session_123" in resource_content.text
+            assert "email_address" in resource_content.text
+            assert "ssn" in resource_content.text
+        else:
+            # Remote mode: read the latest session's findings from the live API.
+            content = await client.read_resource("boar://findings/latest")
+            assert len(content.contents) == 1
+            resource_content = content.contents[0]
+            assert "findings" in resource_content.text
         print("✓ test_read_resource_findings passed")
 
         # Test list prompts

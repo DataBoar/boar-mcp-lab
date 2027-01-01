@@ -9,6 +9,8 @@ Synthetic data only; read-only endpoints.
 See: https://py.sdk.modelcontextprotocol.io/get-started/server/
 """
 
+import os
+import httpx
 from mcp.server import MCPServer
 from mcp_types import Tool, Resource, Prompt, TextContent
 
@@ -19,6 +21,12 @@ from mcp_types import Tool, Resource, Prompt, TextContent
 
 SERVER_NAME = "boar-mcp-lab"
 SERVER_VERSION = "0.1.0"
+
+# Support connecting to a real or demo Data Boar instance via BOAR_BASE_URL.
+# If BOAR_BASE_URL is unset or empty, falls back to synthetic lab data.
+def get_boar_base_url() -> str:
+    return os.environ.get("BOAR_BASE_URL", "").rstrip("/")
+
 
 
 # ---------------------------------------------------------------------------
@@ -38,7 +46,20 @@ def make_server() -> MCPServer:
     # -------------------------------------------------------------------
     @server.tool(name="get_scan_status", description="Get scan status from Data Boar")
     async def get_scan_status(session_id: str = "") -> list[TextContent]:
-        """Return scan status - synthetic data only."""
+        """Return scan status from live Data Boar API or synthetic fallback."""
+        base_url = get_boar_base_url()
+        if base_url:
+            try:
+                async with httpx.AsyncClient(timeout=10.0) as client:
+                    resp = await client.get(f"{base_url}/status")
+                    resp.raise_for_status()
+                    data = resp.json()
+                    if session_id and data.get("current_session_id") != session_id:
+                        data["requested_session_id"] = session_id
+                    return [TextContent(type="text", text=str(data))]
+            except Exception as e:
+                return [TextContent(type="text", text=f"Error connecting to Data Boar at {base_url}: {e}")]
+
         status = {
             "running": False,
             "current_session_id": session_id or "session_12345",
@@ -57,7 +78,23 @@ def make_server() -> MCPServer:
         mime_type="application/json",
     )
     async def read_findings(session_id: str) -> list[TextContent]:
-        """Read findings resource - synthetic data only."""
+        """Read findings resource from live Data Boar API or synthetic fallback."""
+        base_url = get_boar_base_url()
+        if base_url:
+            try:
+                async with httpx.AsyncClient(timeout=15.0) as client:
+                    # If session_id is 'latest' or empty, fetch /findings directly
+                    url = f"{base_url}/findings"
+                    if session_id and session_id != "latest" and not session_id.startswith("session_"):
+                        # Try specific session endpoint if supported
+                        url = f"{base_url}/findings/{session_id}"
+                    resp = await client.get(url)
+                    resp.raise_for_status()
+                    data = resp.json()
+                    return [TextContent(type="text", text=str(data))]
+            except Exception as e:
+                return [TextContent(type="text", text=f"Error fetching findings from Data Boar at {base_url}: {e}")]
+
         findings = [
             {
                 "id": "finding_1",
