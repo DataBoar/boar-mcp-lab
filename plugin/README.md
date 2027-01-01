@@ -15,14 +15,7 @@ defines the authorization boundary.**
 
 ## Install
 
-The plugin ships with the `boar-mcp-lab` package:
-
-```bash
-pip install boar-mcp-lab
-python -m boar_mcp_lab.plugin  # list available skills (future; not yet wired)
-```
-
-Until the package layout includes the `plugin/` subpackage, copy the
+Install the server as described in `skills/dpo/install.md`, then copy the
 `skills/` directory into your agent's skill folder (e.g.
 `~/.claude/skills/databoar/`) and point the agent's MCP client config at
 the `boar-mcp-lab` console script (see `skills/dpo/install.md`).

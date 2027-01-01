@@ -25,12 +25,15 @@ pass to the MCP tools and resources.
 3. For historical sessions, the DPO provides the `session_id` from their
    scan records.
 
-## Multi-instance (future)
+## Connecting to an instance
 
-When multiple Data Boar instances exist, the server configuration (not
-the tool call) selects the target. This is deferred until the HTTP
-transport and authorization boundary are defined
-([data-boar#2577](https://github.com/DataBoar/data-boar/issues/2577)).
+The operator sets these in the server environment. Never ask for the key in the conversation.
+
+| Variable | Meaning |
+|---|---|
+| `BOAR_BASE_URL` | Data Boar address; unset returns synthetic lab data |
+| `BOAR_API_KEY` | Key, if the instance requires one |
+| `BOAR_ALLOWED_SESSIONS` | Sessions the server may read; unset denies all, `*` allows all |
 
 ## Verification
 
@@ -45,11 +48,9 @@ Expected response fields:
 - `running`: boolean
 - `current_session_id`: string
 - `findings_count`: integer
-- `audit_log`: string (summary, not raw entries)
 
 ## Constraints
 
 - Do not pass another tenant's `session_id`.
 - Do not attempt to enumerate session IDs by probing sequential values.
-- All responses are synthetic in the lab; treat field values as
-  representative, not authoritative.
+- Without `BOAR_BASE_URL` all responses are synthetic, not evidence.

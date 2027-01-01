@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
 """
-MCP Server for Data Boar — Step 1: minimal read-only MCP server.
+Read-only MCP server for Data Boar (stdio transport).
 
-Implements a single tool, a single resource template, and a single prompt
-over Data Boar's existing API, using MCP SDK v2 with stdio transport.
-Synthetic data only; read-only endpoints.
-
-See: https://py.sdk.modelcontextprotocol.io/get-started/server/
+Synthetic data by default. BOAR_BASE_URL selects a Data Boar instance, and
+BOAR_ALLOWED_SESSIONS lists the scan sessions this server may read.
 """
 
+import getpass
 import json
 import logging
 import os
 import re
 from collections import Counter
+from contextlib import contextmanager
 from urllib.parse import urlsplit
 
 import httpx
 from mcp.server import MCPServer
-from mcp_types import Tool, Resource, Prompt, TextContent
+from mcp_types import TextContent
 
 
 # ---------------------------------------------------------------------------
@@ -45,6 +44,29 @@ def get_boar_base_url() -> str:
     return os.environ.get("BOAR_BASE_URL", "").rstrip("/")
 
 
+def authorize(session_id: str) -> None:
+    """Deny by default: only sessions the operator configured may be read."""
+    allowed = {s.strip() for s in os.environ.get("BOAR_ALLOWED_SESSIONS", "").split(",")} - {""}
+    if "*" not in allowed and session_id not in allowed:
+        raise PermissionError("session is outside BOAR_ALLOWED_SESSIONS")
+
+
+@contextmanager
+def audited(operation: str, session_id: str):
+    """Log one audit record per call. The caller is the OS user, not a client claim."""
+    record = {"caller": getpass.getuser(), "operation": operation,
+              "session_id": session_id[:128], "scope": os.environ.get("BOAR_ALLOWED_SESSIONS", ""),
+              "mode": "remote" if get_boar_base_url() else "synthetic", "outcome": "error"}
+    try:
+        yield
+        record["outcome"] = "ok"
+    except PermissionError:
+        record["outcome"] = "denied"
+        raise
+    finally:
+        logger.info("audit %s", json.dumps(record))
+
+
 async def boar_get(path: str) -> dict:
     """GET a Data Boar endpoint. Failures raise, so the client sees an error."""
     base_url = get_boar_base_url()
@@ -63,17 +85,88 @@ async def boar_get(path: str) -> dict:
     return resp.json()
 
 
-def summarize_findings(data: dict) -> dict:
-    """Counts over all findings, plus a capped list without file locations."""
+async def fetch_findings(session_id: str) -> dict:
+    """Read one authorized session. "latest" is checked once Data Boar resolves it."""
+    if not SESSION_ID_RE.fullmatch(session_id):
+        raise ValueError("invalid session_id")
+    if session_id == "latest":
+        data = await boar_get("/findings")
+    else:
+        authorize(session_id)
+        data = await boar_get(f"/findings/{session_id}")
+        if data["session_id"] != session_id:
+            raise RuntimeError("Data Boar returned a different session")
+    authorize(data["session_id"])
+    return data
+
+
+def count_findings(data: dict) -> dict:
+    """Counts only. Names come from scanned systems, so they are untrusted."""
     findings = data["findings"]
     return {
+        "content_trust": "untrusted",
         "session_id": data["session_id"],
         "count": len(findings),
         "by_sensitivity": Counter(f.get("sensitivity_level") for f in findings),
         "by_pattern": Counter(f.get("pattern_detected") for f in findings),
+    }
+
+
+def describe_findings(data: dict) -> dict:
+    """Counts plus a capped list without file locations."""
+    findings = data["findings"]
+    return count_findings(data) | {
         "truncated": len(findings) > MAX_FINDINGS,
         "findings": [{k: f.get(k) for k in FINDING_FIELDS} for f in findings[:MAX_FINDINGS]],
     }
+
+
+def synthetic_findings(session_id: str) -> list[dict]:
+    """Lab data used when BOAR_BASE_URL is unset."""
+    return [
+        {
+            "id": "finding_1",
+            "session_id": session_id,
+            "source_type": "database",
+            "target_name": "test_db",
+            "path": "/data/test",
+            "file_name": "test.csv",
+            "data_type": "PII",
+            "schema_name": "users",
+            "table_name": "customers",
+            "column_name": "email",
+            "sensitivity_level": "high",
+            "pattern_detected": "email_address",
+            "norm_tag": "email",
+            "ml_confidence": 0.95,
+            "source_mtime_ns": 1234567890123456789,
+            "source_size": 1024,
+            "content_fingerprint": "abc123",
+            "created_at": "2026-12-30T16:46:00Z",
+            "_origin": {"tenant": "test", "jurisdiction": "BR"},
+        },
+        {
+            "id": "finding_2",
+            "session_id": session_id,
+            "source_type": "filesystem",
+            "target_name": "local_files",
+            "path": "/data/local",
+            "file_name": "document.pdf",
+            "data_type": "PII",
+            "schema_name": None,
+            "table_name": None,
+            "column_name": None,
+            "sensitivity_level": "medium",
+            "pattern_detected": "ssn",
+            "norm_tag": "ssn",
+            "ml_confidence": 0.88,
+            "source_mtime_ns": 1234567890123456789,
+            "source_size": 2048,
+            "content_fingerprint": "def456",
+            "created_at": "2026-12-30T16:46:05Z",
+            "_origin": {"tenant": "test", "jurisdiction": "BR"},
+        },
+    ]
 
 
 # ---------------------------------------------------------------------------
@@ -94,13 +187,14 @@ def make_server() -> MCPServer:
     @server.tool(name="get_scan_status", description="Get scan status from Data Boar")
     async def get_scan_status(session_id: str = "") -> list[TextContent]:
         """Return scan status from live Data Boar API or synthetic fallback."""
-        logger.info("tool get_scan_status")
-        if get_boar_base_url():
-            data = await boar_get("/status")
-            status = {k: data.get(k) for k in STATUS_FIELDS}
-            if session_id and session_id != status["current_session_id"]:
-                raise ValueError("Data Boar only reports status for the current session")
-            return [TextContent(type="text", text=json.dumps(status))]
+        with audited("get_scan_status", session_id):
+            if get_boar_base_url():
+                data = await boar_get("/status")
+                status = {k: data.get(k) for k in STATUS_FIELDS}
+                authorize(status["current_session_id"])
+                if session_id and session_id != status["current_session_id"]:
+                    raise ValueError("Data Boar only reports status for the current session")
+                return [TextContent(type="text", text=json.dumps(status))]
 
         status = {
             "running": False,
@@ -109,6 +203,22 @@ def make_server() -> MCPServer:
             "audit_log": "Sample audit log entry",
         }
         return [TextContent(type="text", text=str(status))]
+
+    # -------------------------------------------------------------------
+    # Tool: get_findings_summary
+    # -------------------------------------------------------------------
+    @server.tool(
+        name="get_findings_summary",
+        description="Count findings of a scan session by sensitivity and pattern",
+    )
+    async def get_findings_summary(session_id: str = "latest") -> list[TextContent]:
+        """Return counts only, without individual findings."""
+        with audited("get_findings_summary", session_id):
+            if get_boar_base_url():
+                data = await fetch_findings(session_id)
+            else:
+                data = {"session_id": session_id, "findings": synthetic_findings(session_id)}
+            return [TextContent(type="text", text=json.dumps(count_findings(data)))]
 
     # -------------------------------------------------------------------
     # Resource: boar://findings/{session_id}
@@ -121,58 +231,11 @@ def make_server() -> MCPServer:
     )
     async def read_findings(session_id: str) -> list[TextContent]:
         """Read findings resource from live Data Boar API or synthetic fallback."""
-        logger.info("resource findings")
-        if get_boar_base_url():
-            if not SESSION_ID_RE.fullmatch(session_id):
-                raise ValueError("invalid session_id")
-            path = "/findings" if session_id == "latest" else f"/findings/{session_id}"
-            summary = summarize_findings(await boar_get(path))
-            return [TextContent(type="text", text=json.dumps(summary))]
-
-        findings = [
-            {
-                "id": "finding_1",
-                "session_id": session_id,
-                "source_type": "database",
-                "target_name": "test_db",
-                "path": "/data/test",
-                "file_name": "test.csv",
-                "data_type": "PII",
-                "schema_name": "users",
-                "table_name": "customers",
-                "column_name": "email",
-                "sensitivity_level": "high",
-                "pattern_detected": "email_address",
-                "norm_tag": "email",
-                "ml_confidence": 0.95,
-                "source_mtime_ns": 1234567890123456789,
-                "source_size": 1024,
-                "content_fingerprint": "abc123",
-                "created_at": "2026-12-30T16:46:00Z",
-                "_origin": {"tenant": "test", "jurisdiction": "BR"},
-            },
-            {
-                "id": "finding_2",
-                "session_id": session_id,
-                "source_type": "filesystem",
-                "target_name": "local_files",
-                "path": "/data/local",
-                "file_name": "document.pdf",
-                "data_type": "PII",
-                "schema_name": None,
-                "table_name": None,
-                "column_name": None,
-                "sensitivity_level": "medium",
-                "pattern_detected": "ssn",
-                "norm_tag": "ssn",
-                "ml_confidence": 0.88,
-                "source_mtime_ns": 1234567890123456789,
-                "source_size": 2048,
-                "content_fingerprint": "def456",
-                "created_at": "2026-12-30T16:46:05Z",
-                "_origin": {"tenant": "test", "jurisdiction": "BR"},
-            },
-        ]
+        with audited("read_findings", session_id):
+            if get_boar_base_url():
+                summary = describe_findings(await fetch_findings(session_id))
+                return [TextContent(type="text", text=json.dumps(summary))]
+            findings = synthetic_findings(session_id)
 
         # Format as text
         lines = [f"Findings for session: {session_id}", ""]

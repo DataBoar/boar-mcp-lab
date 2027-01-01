@@ -22,7 +22,7 @@ async def run_tests():
     async with Client(server, raise_exceptions=True) as client:
         # Test list tools
         result = await client.list_tools()
-        assert len(result.tools) == 1
+        assert len(result.tools) == 2
         tool = result.tools[0]
         assert tool.name == "get_scan_status"
         assert tool.description == "Get scan status from Data Boar"
@@ -48,6 +48,11 @@ async def run_tests():
             assert result.is_error is False
             assert "test_session" in result.content[0].text
         print("✓ test_call_tool_get_scan_status passed")
+
+        result = await client.call_tool("get_findings_summary", {})
+        assert result.is_error is False
+        assert "by_sensitivity" in result.content[0].text
+        print("✓ test_call_tool_get_findings_summary passed")
 
         # Test list resources (templates)
         result = await client.list_resource_templates()

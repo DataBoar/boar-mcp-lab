@@ -30,7 +30,7 @@ For each item, the agent must record the evidence class
 
 - Compare the expected configuration (from the runbook, a
   `source-assertion`) against what the MCP server exposes.
-- The current lab exposes a minimal status tool only. Configuration
+- The current lab exposes status and findings only. Configuration
   fields not exposed must be reported as `unknown`, **not** as
   "mismatch" or "misconfigured".
 

@@ -31,18 +31,21 @@ Defina `BOAR_BASE_URL` para apontar o servidor MCP para uma instância real do D
 
 ```bash
 # Local (porta padrão 8088)
-BOAR_BASE_URL=http://127.0.0.1:8088 python server.py
+BOAR_ALLOWED_SESSIONS=<session_id> BOAR_BASE_URL=http://127.0.0.1:8088 python server.py
 
 # Instância de demo (pública, só dados sintéticos, intencionalmente sem autenticação)
-BOAR_BASE_URL=https://apresentacao.dashboard.net.br python server.py
+BOAR_ALLOWED_SESSIONS='*' BOAR_BASE_URL=https://apresentacao.dashboard.net.br python server.py
 ```
 
 Quando `BOAR_BASE_URL` está definido, o servidor chama a API ao vivo para:
-- `GET /status` → status do scan (tool `get_scan_status`)
-- `GET /findings` ou `GET /findings/{session_id}` → achados (template de resource `boar://findings/{session_id}`)
+- `GET /status` → status do scan (`get_scan_status`)
+- `GET /findings` ou `GET /findings/{session_id}` → achados (`get_findings_summary`, `boar://findings/{session_id}`)
 
 Se a instância exigir API key, defina `BOAR_API_KEY` (enviada como `X-API-Key`, só por HTTPS ou loopback).
 Os achados voltam como contagens e até 50 itens, sem `path` nem `file_name`. Falhas da API voltam como erro.
+
+`BOAR_ALLOWED_SESSIONS` lista as sessões que o servidor pode ler, separadas por vírgula. Sem ela, toda
+leitura remota é negada; `*` libera todas. O gate local é `./scripts/check-all.sh`.
 
 Sem `BOAR_BASE_URL`, os dados sintéticos do lab são retornados (padrão, seguro para CI).
 

@@ -1,4 +1,4 @@
-# Architecture (proposed)
+# Architecture
 
     Agent / copilot      reasoning, planning, synthesis, recommendations
           |
@@ -17,7 +17,7 @@ The server holds no detection logic.
 | Resource template | `boar://findings/{session_id}` | `GET /findings/{session_id}` |
 | Prompt | `summarize_scan` | uses the resource above |
 
-Request and response shapes still have to be checked against the running API.
+`lab/e2e_real_boar.py` checks these routes against a running Data Boar with its API key enabled.
 
 Deferred until the authorization boundary exists: starting scans, exporting evidence, changing
 configuration.
