@@ -32,4 +32,16 @@ and have no authority of their own.
 - [Plan](docs/plans/PLAN_MCP_AND_EVALS.md)
 - [Lab](lab/README.md)
 
+## Onboarding reading (primers)
+
+New readers: work through [docs/primers/](docs/primers/README.md) in the
+order given there:
+
+1. [NIST AI 100-1 primer](docs/primers/AI-RMF-100-1.md)
+2. [NIST AI 600-1 primer](docs/primers/NIST-AI-600-1.md)
+3. [NSA MCP security CSI primer](docs/primers/NSA-MCP-CSI.md)
+
+The NSA primer is written from the press release and secondary summaries
+until the operator reads the original PDF; treat it as unverified.
+
 Author: Fabio Tavares Leitão. All rights reserved, see [LICENSE](LICENSE).
