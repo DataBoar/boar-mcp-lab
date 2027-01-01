@@ -314,10 +314,13 @@ class TestSecuritySchemaCompliance:
 async def run_security_evals() -> int:
     """Run all security evals with exit code reporting."""
     # Run pytest programmatically
+    # Explicitly add -p asyncio to force pytest-asyncio plugin registration
+    # when invoked as a direct script.
     result = pytest.main([
         __file__,
         "-v",
         "--tb=short",
+        "-p", "asyncio",
     ])
 
     return 1 if result != 0 else 0
