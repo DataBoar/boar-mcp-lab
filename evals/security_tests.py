@@ -311,18 +311,21 @@ class TestSecuritySchemaCompliance:
                     "Response unboundedly large"
 
 
-async def run_security_evals() -> int:
+def run_security_evals() -> int:
     """Run all security evals with exit code reporting."""
-    # Run pytest programmatically
+    # Run pytest programmatically. Must be called from a SYNC context:
+    # pytest-asyncio creates its own event loop, and nesting it inside
+    # asyncio.run() raises "Runner.run() cannot be called from a running
+    # event loop" (mcp-lab#11).
     result = pytest.main([
         __file__,
         "-v",
         "--tb=short",
+        "-p", "asyncio",
     ])
 
     return 1 if result != 0 else 0
 
 
 if __name__ == "__main__":
-    exit_code = asyncio.run(run_security_evals())
-    sys.exit(exit_code)
+    sys.exit(run_security_evals())
