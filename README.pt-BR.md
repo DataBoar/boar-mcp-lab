@@ -5,7 +5,7 @@
 Laboratório para operar o [Data Boar](https://github.com/DataBoar/data-boar) com agentes de IA pelo
 Model Context Protocol (MCP), com evals e testes de segurança.
 
-**Estado: só desenho.** Ainda não há servidor, plugin nem eval implementados.
+**Estado:** servidor MCP somente leitura mínimo implementado (Steps 1-5). Suporta dados sintéticos do lab e instâncias remotas do Data Boar.
 
 ## Ideia
 
@@ -17,6 +17,38 @@ pessoas a usá-lo e não têm autoridade própria.
 | DPO não técnico | instalar, configurar, ler achados em linguagem simples |
 | SecOps e CISO | conferir se a instalação está configurada e usada como pretendido |
 | Operador | diagnosticar execuções e preparar relatórios de evidência |
+
+## Planos
+
+1. Núcleo determinístico (Data Boar, inalterado).
+2. Servidor MCP: tools, resources e prompts sobre a API existente do Data Boar.
+3. Plugin de agente: skills que orientam instalação, configuração e revisão.
+4. Evals: conferir se os agentes usam as capacidades corretamente e não afirmam mais do que a evidência mostra.
+
+## Modo remoto (BOAR_BASE_URL)
+
+Defina `BOAR_BASE_URL` para apontar o servidor MCP para uma instância real do Data Boar (local ou demo).
+
+```bash
+# Local (porta padrão 8088)
+BOAR_BASE_URL=http://127.0.0.1:8088 python -m boar-mcp-lab
+
+# Instância de demo (pública, só dados sintéticos, intencionalmente sem autenticação)
+BOAR_BASE_URL=https://apresentacao.dashboard.net.br python -m boar-mcp-lab
+```
+
+Quando `BOAR_BASE_URL` está definido, o servidor chama a API ao vivo para:
+- `GET /status` → status do scan (tool `get_scan_status`)
+- `GET /findings` ou `GET /findings/{session_id}` → achados (template de resource `boar://findings/{session_id}`)
+
+Sem `BOAR_BASE_URL`, os dados sintéticos do lab são retornados (padrão, seguro para CI).
+
+> **Postura de segurança:** a instância de demo em `apresentacao.dashboard.net.br` é
+> intencionalmente pública para apresentações a clientes. Contém **somente dados sintéticos**.
+> Um deployment de produção do Data Boar **deve** ficar atrás de acesso autenticado
+> (passkeys WebAuthn, RBAC ou API key) conforme
+> [data-boar#2577](https://github.com/DataBoar/data-boar/issues/2577). O servidor MCP é
+> somente leitura por design; qualquer capacidade de escrita exige fronteiras de autorização explícitas no produto.
 
 Documentos: [arquitetura](docs/ARCHITECTURE.md), [limites de segurança](docs/SECURITY.md),
 [plano](docs/plans/PLAN_MCP_AND_EVALS.md), [lab](lab/README.md).

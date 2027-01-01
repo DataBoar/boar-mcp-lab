@@ -5,7 +5,7 @@
 A lab for operating [Data Boar](https://github.com/DataBoar/data-boar) with AI agents through the
 Model Context Protocol (MCP), with evals and security tests.
 
-**Status: design only.** No server, plugin or eval is implemented yet.
+**Status:** minimal read-only MCP server implemented (Steps 1-5). Supports synthetic lab data and remote Data Boar instances.
 
 ## Idea
 
@@ -24,6 +24,30 @@ and have no authority of their own.
 2. MCP server: tools, resources and prompts over Data Boar's existing API.
 3. Agent plugin: skills that guide install, configuration and review.
 4. Evals: check that agents use the capabilities correctly and do not claim more than the evidence shows.
+
+## Remote mode (BOAR_BASE_URL)
+
+Set `BOAR_BASE_URL` to point the MCP server at a real Data Boar instance (local or demo).
+
+```bash
+# Local (default port 8088)
+BOAR_BASE_URL=http://127.0.0.1:8088 python -m boar-mcp-lab
+
+# Demo instance (public, synthetic data only, intentionally unauthenticated)
+BOAR_BASE_URL=https://apresentacao.dashboard.net.br python -m boar-mcp-lab
+```
+
+When `BOAR_BASE_URL` is set, the server calls the live API for:
+- `GET /status` → scan status (`get_scan_status` tool)
+- `GET /findings` or `GET /findings/{session_id}` → findings (resource template `boar://findings/{session_id}`)
+
+Without `BOAR_BASE_URL`, synthetic lab data is returned (default, safe for CI).
+
+> **Security posture:** The demo instance at `apresentacao.dashboard.net.br` is intentionally public
+> for client demonstrations. It contains **synthetic data only**. A production Data Boar deployment
+> **must** be behind authenticated access (WebAuthn passkeys, RBAC, or API key) per
+> [data-boar#2577](https://github.com/DataBoar/data-boar/issues/2577). The MCP server is read-only
+> by design; any write capability requires explicit product authorization boundaries.
 
 ## Documents
 
