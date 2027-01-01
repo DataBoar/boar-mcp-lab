@@ -21,4 +21,15 @@ pessoas a usá-lo e não têm autoridade própria.
 Documentos: [arquitetura](docs/ARCHITECTURE.md), [limites de segurança](docs/SECURITY.md),
 [plano](docs/plans/PLAN_MCP_AND_EVALS.md), [lab](lab/README.md).
 
+## Leitura de onboarding (primers)
+
+Quem chega novo: siga a ordem em [docs/primers/](docs/primers/README.md):
+
+1. [Primer NIST AI 100-1](docs/primers/AI-RMF-100-1.md)
+2. [Primer NIST AI 600-1](docs/primers/NIST-AI-600-1.md)
+3. [Primer do CSI de segurança MCP da NSA](docs/primers/NSA-MCP-CSI.md)
+
+O primer da NSA foi escrito a partir do release e de resumos secundários
+até o operador ler o PDF original; trate-o como não verificado.
+
 Autor: Fabio Tavares Leitão. Todos os direitos reservados, ver [LICENSE](LICENSE).
