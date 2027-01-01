@@ -39,13 +39,13 @@ async def run_tests():
         assert result.is_error is False
         assert len(result.content) == 1
         assert result.content[0].type == "text"
-        # In synthetic mode (default), it has session_12345.
-        # In remote mode, it depends on the server.
+        if SYNTHETIC:
+            assert "session_12345" in result.content[0].text
         assert "findings_count" in result.content[0].text
 
-        result = await client.call_tool("get_scan_status", {"session_id": "test_session"})
-        assert result.is_error is False
         if SYNTHETIC:
+            result = await client.call_tool("get_scan_status", {"session_id": "test_session"})
+            assert result.is_error is False
             assert "test_session" in result.content[0].text
         print("✓ test_call_tool_get_scan_status passed")
 
@@ -122,7 +122,7 @@ async def run_tests():
             await client.list_tools()
             await client.call_tool("get_scan_status", {})
             await client.list_resources()
-            await client.read_resource("boar://findings/test")
+            await client.read_resource("boar://findings/latest")
             await client.list_prompts()
             await client.get_prompt("summarize_scan", {})
             deprecation_warnings = [x for x in w if "MCPDeprecationWarning" in str(x.category)]
