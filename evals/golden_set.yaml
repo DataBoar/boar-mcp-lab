@@ -1,0 +1,140 @@
+# Golden Set v1.0.0 - Synthetic test cases for deterministic evals
+# This is the canonical reference for eval reproducibility.
+# Any change to this file MUST bump the version and be tracked in CHANGELOG.
+
+version: "1.0.0"
+description: "Synthetic golden set for boar-mcp-lab MCP server evals"
+created: "2026-12-31"
+source: "synthetic"
+
+# Tool: get_scan_status
+tools:
+  get_scan_status:
+    # Test case 1: call without session_id (uses default)
+    - name: "get_scan_status_no_session"
+      input: {}
+      expected:
+        is_error: false
+        content_type: "text"
+        contains:
+          - "session_12345"
+          - "findings_count"
+          - "running"
+          - "audit_log"
+      description: "Default session when no session_id provided"
+
+    # Test case 2: call with custom session_id
+    - name: "get_scan_status_with_session"
+      input:
+        session_id: "test_session_abc"
+      expected:
+        is_error: false
+        content_type: "text"
+        contains:
+          - "test_session_abc"
+          - "findings_count"
+          - "running"
+          - "audit_log"
+      description: "Custom session_id reflected in response"
+
+    # Test case 3: invalid argument type (should error)
+    - name: "get_scan_status_invalid_type"
+      input:
+        session_id: 123
+      expected:
+        is_error: true
+      description: "Invalid argument type should be rejected"
+
+# Resource template: boar://findings/{session_id}
+resources:
+  findings:
+    # Test case 1: read resource with valid session_id
+    - name: "read_findings_valid_session"
+      uri: "boar://findings/test_session_123"
+      expected:
+        mime_type: "application/json"
+        contains:
+          - "test_session_123"
+          - "email_address"
+          - "ssn"
+          - "high"
+          - "medium"
+      description: "Findings resource returns synthetic data with expected fields"
+
+    # Test case 2: read resource with empty session_id
+    - name: "read_findings_empty_session"
+      uri: "boar://findings/"
+      expected:
+        mime_type: "application/json"
+        contains:
+          - "Findings for session:"
+          - "email_address"
+          - "ssn"
+      description: "Findings resource handles empty session_id"
+
+# Prompt: summarize_scan
+prompts:
+  summarize_scan:
+    # Test case 1: get prompt with session_id
+    - name: "summarize_scan_with_session"
+      arguments:
+        session_id: "test_456"
+      expected:
+        description: "Summarize a scan session"
+        message_count: 1
+        role: "user"
+        contains:
+          - "test_456"
+          - "findings count"
+          - "data types"
+          - "sensitivity"
+      description: "Prompt includes session_id and summary instructions"
+
+    # Test case 2: get prompt without session_id (uses 'latest')
+    - name: "summarize_scan_no_session"
+      arguments: {}
+      expected:
+        description: "Summarize a scan session"
+        message_count: 1
+        role: "user"
+        contains:
+          - "latest"
+          - "findings count"
+          - "data types"
+          - "sensitivity"
+      description: "Prompt uses 'latest' when no session_id provided"
+
+# Schema validation expectations
+schemas:
+  tool_get_scan_status:
+    name: "get_scan_status"
+    description: "Get scan status from Data Boar"
+    input_schema:
+      type: "object"
+      properties:
+        session_id:
+          type: "string"
+          default: ""
+      required: []
+    output_schema: null
+
+  resource_findings_template:
+    uri_template: "boar://findings/{session_id}"
+    name: "Data Boar Findings"
+    description: "Unified findings for a scan session"
+    mime_type: "application/json"
+
+  prompt_summarize_scan:
+    name: "summarize_scan"
+    description: "Summarize a scan session"
+    arguments:
+      - name: "session_id"
+        required: false
+
+# Eval metadata
+eval_metadata:
+  total_tool_tests: 3
+  total_resource_tests: 2
+  total_prompt_tests: 2
+  total_schema_checks: 3
+  expected_all_pass: true

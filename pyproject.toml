@@ -27,6 +27,7 @@ include = [
     "server.py",
     "test_protocol.py",
     "README.md",
+    "evals/",
 ]
 
 [tool.ruff]
