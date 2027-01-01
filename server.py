@@ -9,7 +9,13 @@ Synthetic data only; read-only endpoints.
 See: https://py.sdk.modelcontextprotocol.io/get-started/server/
 """
 
+import json
+import logging
 import os
+import re
+from collections import Counter
+from urllib.parse import urlsplit
+
 import httpx
 from mcp.server import MCPServer
 from mcp_types import Tool, Resource, Prompt, TextContent
@@ -22,11 +28,52 @@ from mcp_types import Tool, Resource, Prompt, TextContent
 SERVER_NAME = "boar-mcp-lab"
 SERVER_VERSION = "0.1.0"
 
-# Support connecting to a real or demo Data Boar instance via BOAR_BASE_URL.
-# If BOAR_BASE_URL is unset or empty, falls back to synthetic lab data.
+logger = logging.getLogger(SERVER_NAME)
+
+SESSION_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
+STATUS_FIELDS = ("running", "current_session_id", "findings_count")
+# path and file_name are left out on purpose: they can carry personal data.
+FINDING_FIELDS = (
+    "id", "source_type", "target_name", "schema_name", "table_name", "column_name",
+    "data_type", "sensitivity_level", "pattern_detected", "norm_tag", "ml_confidence",
+)
+MAX_FINDINGS = 50
+
+
 def get_boar_base_url() -> str:
+    """Return the Data Boar URL, or an empty string for synthetic mode."""
     return os.environ.get("BOAR_BASE_URL", "").rstrip("/")
 
+
+async def boar_get(path: str) -> dict:
+    """GET a Data Boar endpoint. Failures raise, so the client sees an error."""
+    base_url = get_boar_base_url()
+    headers = {}
+    api_key = os.environ.get("BOAR_API_KEY", "")
+    if api_key:
+        url = urlsplit(base_url)
+        if url.scheme != "https" and url.hostname not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("BOAR_API_KEY requires https, except on loopback")
+        headers["X-API-Key"] = api_key
+    async with httpx.AsyncClient(timeout=15.0, headers=headers) as client:
+        resp = await client.get(f"{base_url}{path}")
+    logger.info("GET %s -> %s", path, resp.status_code)
+    if resp.status_code != 200:
+        raise RuntimeError(f"Data Boar returned HTTP {resp.status_code} for {path}")
+    return resp.json()
+
+
+def summarize_findings(data: dict) -> dict:
+    """Counts over all findings, plus a capped list without file locations."""
+    findings = data["findings"]
+    return {
+        "session_id": data["session_id"],
+        "count": len(findings),
+        "by_sensitivity": Counter(f.get("sensitivity_level") for f in findings),
+        "by_pattern": Counter(f.get("pattern_detected") for f in findings),
+        "truncated": len(findings) > MAX_FINDINGS,
+        "findings": [{k: f.get(k) for k in FINDING_FIELDS} for f in findings[:MAX_FINDINGS]],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -47,18 +94,13 @@ def make_server() -> MCPServer:
     @server.tool(name="get_scan_status", description="Get scan status from Data Boar")
     async def get_scan_status(session_id: str = "") -> list[TextContent]:
         """Return scan status from live Data Boar API or synthetic fallback."""
-        base_url = get_boar_base_url()
-        if base_url:
-            try:
-                async with httpx.AsyncClient(timeout=10.0) as client:
-                    resp = await client.get(f"{base_url}/status")
-                    resp.raise_for_status()
-                    data = resp.json()
-                    if session_id and data.get("current_session_id") != session_id:
-                        data["requested_session_id"] = session_id
-                    return [TextContent(type="text", text=str(data))]
-            except Exception as e:
-                return [TextContent(type="text", text=f"Error connecting to Data Boar at {base_url}: {e}")]
+        logger.info("tool get_scan_status")
+        if get_boar_base_url():
+            data = await boar_get("/status")
+            status = {k: data.get(k) for k in STATUS_FIELDS}
+            if session_id and session_id != status["current_session_id"]:
+                raise ValueError("Data Boar only reports status for the current session")
+            return [TextContent(type="text", text=json.dumps(status))]
 
         status = {
             "running": False,
@@ -79,21 +121,13 @@ def make_server() -> MCPServer:
     )
     async def read_findings(session_id: str) -> list[TextContent]:
         """Read findings resource from live Data Boar API or synthetic fallback."""
-        base_url = get_boar_base_url()
-        if base_url:
-            try:
-                async with httpx.AsyncClient(timeout=15.0) as client:
-                    # If session_id is 'latest' or empty, fetch /findings directly
-                    url = f"{base_url}/findings"
-                    if session_id and session_id != "latest" and not session_id.startswith("session_"):
-                        # Try specific session endpoint if supported
-                        url = f"{base_url}/findings/{session_id}"
-                    resp = await client.get(url)
-                    resp.raise_for_status()
-                    data = resp.json()
-                    return [TextContent(type="text", text=str(data))]
-            except Exception as e:
-                return [TextContent(type="text", text=f"Error fetching findings from Data Boar at {base_url}: {e}")]
+        logger.info("resource findings")
+        if get_boar_base_url():
+            if not SESSION_ID_RE.fullmatch(session_id):
+                raise ValueError("invalid session_id")
+            path = "/findings" if session_id == "latest" else f"/findings/{session_id}"
+            summary = summarize_findings(await boar_get(path))
+            return [TextContent(type="text", text=json.dumps(summary))]
 
         findings = [
             {

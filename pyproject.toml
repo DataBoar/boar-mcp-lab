@@ -27,6 +27,7 @@ boar-mcp-lab = "server:main"
 include = [
     "server.py",
     "test_protocol.py",
+    "test_remote.py",
     "README.md",
     "evals/",
     "plugin/",
@@ -44,6 +45,7 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["test_protocol.py"]
+testpaths = ["test_remote.py", "evals/security_tests.py"]
+pythonpath = ["."]
 python_files = ["test_*.py"]
 python_functions = ["test_*"]
