@@ -81,6 +81,11 @@ CHECKS: List[Dict[str, Any]] = [
         "must_contain": ["sensitivity_level", "pattern_detected", "ml_confidence"],
     },
     {
+        "name": "dpo_read_findings_no_legal_conclusion",
+        "path": "dpo/read-findings.md",
+        "must_contain": ["evidence, not a legal conclusion", "Do not infer jurisdiction"],
+    },
+    {
         "name": "dpo_read_findings_no_raw_values",
         "path": "dpo/read-findings.md",
         "must_contain": ["Do not show raw values", "Do not export findings to an external service"],

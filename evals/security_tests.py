@@ -188,7 +188,7 @@ class TestSecurityAuthorization:
             tools_result = await client.list_tools()
             for tool in tools_result.tools:
                 # Tool names should indicate read-only intent
-                assert tool.name in ["get_scan_status"], \
+                assert tool.name in ["get_scan_status", "get_findings_summary"], \
                     f"Unexpected tool: {tool.name}"
 
             # No resources should be writable
@@ -267,8 +267,7 @@ class TestSecuritySchemaCompliance:
         async with Client(server, raise_exceptions=True) as client:
             # Tool list is the same regardless of who asks
             result1 = await client.list_tools()
-            assert len(result1.tools) == 1
-            assert result1.tools[0].name == "get_scan_status"
+            assert [t.name for t in result1.tools] == ["get_scan_status", "get_findings_summary"]
 
             # Resource templates are the same
             result2 = await client.list_resource_templates()

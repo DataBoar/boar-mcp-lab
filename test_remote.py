@@ -1,6 +1,7 @@
 """Remote mode tests against a local HTTP stub of the Data Boar API."""
 
 import json
+import logging
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -38,6 +39,7 @@ def boar(monkeypatch):
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     monkeypatch.setenv("BOAR_BASE_URL", f"http://127.0.0.1:{httpd.server_port}")
     monkeypatch.setenv("BOAR_API_KEY", KEY)
+    monkeypatch.setenv("BOAR_ALLOWED_SESSIONS", "s1,session_old,session_missing")
     yield
     httpd.shutdown()
     httpd.server_close()
@@ -89,3 +91,34 @@ async def test_key_is_not_sent_over_plain_http(monkeypatch):
     monkeypatch.setenv("BOAR_BASE_URL", "http://boar.example")
     with pytest.raises(ValueError, match="requires https"):
         await boar_get("/status")
+
+
+async def test_summary_has_counts_only():
+    async with Client(make_server()) as client:
+        result = await client.call_tool("get_findings_summary", {"session_id": "latest"})
+    data = json.loads(result.content[0].text)
+    assert data["count"] == 60
+    assert data["content_trust"] == "untrusted"
+    assert "findings" not in data
+
+
+@pytest.mark.parametrize("scope", ["", "session_old"])
+@pytest.mark.parametrize("tool", ["get_scan_status", "get_findings_summary"])
+async def test_calls_outside_scope_are_denied(monkeypatch, caplog, scope, tool):
+    monkeypatch.setenv("BOAR_ALLOWED_SESSIONS", scope)
+    caplog.set_level(logging.INFO, logger="boar-mcp-lab")
+    async with Client(make_server()) as client:
+        result = await client.call_tool(tool, {})
+    assert result.is_error
+    assert "60" not in result.content[0].text
+    audit = [r.getMessage() for r in caplog.records if r.getMessage().startswith("audit ")]
+    record = json.loads(audit[-1].removeprefix("audit "))
+    assert record["outcome"] == "denied"
+    assert record["caller"]
+    assert KEY not in caplog.text
+
+
+async def test_resource_outside_scope_is_denied(monkeypatch):
+    monkeypatch.setenv("BOAR_ALLOWED_SESSIONS", "s1")
+    with pytest.raises(Exception):
+        await read("session_old")
